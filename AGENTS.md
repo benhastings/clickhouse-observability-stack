@@ -33,6 +33,7 @@ scripts/e2e-restricted.bash                   those profiles' e2e checks, source
 scripts/e2e-standalone.bash                   standalone's TLS checks, sourced by scripts/e2e-restricted.bash
 scripts/acceptance.bash                       make test/acceptance: the release gates, read-only, in a live namespace
 scripts/port-forward.sh                       forward Grafana, Argo CD, Cerberus and OTLP to localhost
+images/grafana/Dockerfile                     Grafana with its plugins baked in; built and published by the separate image repository
 kind-config.yaml                              the local cluster definition
 git/hooks/                                    the pre-commit hook (`make setup/hooks`)
 ```
@@ -301,9 +302,10 @@ table, and `tests/golden` in the same commit. Bump one component per PR unless t
   fork's image and released from the fork by pushing a `v*` tag. Its incident window (`--incident-*`) is what
   `scripts/e2e.bash` waits for, so changing those args changes how long e2e runs. Bump its image tag and the node's `appVersion` together. The Grafana log/trace links
   depend on its `trace_id` log attribute.
-- **Grafana's Drilldown apps** are pinned in `grafana.ini` (`preinstall = <id>@<version>`). Bumping the
-  Grafana image means checking each app's `grafanaDependency` on grafana.com, and bumping an app is the same
-  change as any other version bump.
+- **Grafana's plugins** (the Drilldown apps and the ClickHouse datasource) are baked into the Grafana image, pinned
+  in the `ARG` defaults of `images/grafana/Dockerfile`; nothing downloads them at runtime. Bumping Grafana or a
+  plugin means checking each plugin's `grafanaDependency` on grafana.com, then moving the node's image tag once the
+  image repository has published it. The chart sets no plugin path or preinstall list: those are the image's.
 
 ### Secrets
 

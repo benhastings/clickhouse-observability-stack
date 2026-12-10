@@ -434,8 +434,6 @@ spec:
                 requests:
                   cpu: 25m
                   memory: 96Mi
-          strategy:
-            type: Recreate
           volumes:
             storage:
               emptyDir:
@@ -451,17 +449,6 @@ spec:
             logs: 7
             metrics: 7
             traces: 7
-        objects:
-          plugins:
-            apiVersion: v1
-            kind: PersistentVolumeClaim
-            spec:
-              accessModes:
-              - ReadWriteOnce
-              resources:
-                requests:
-                  storage: 1Gi
-        pluginsClaim: true
         vault:
           enabled: false
   destination:

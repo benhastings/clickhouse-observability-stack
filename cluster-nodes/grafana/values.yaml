@@ -65,9 +65,6 @@ auth:
     tlsCaConfigMap: ""
     tlsCaKey: ca.crt
 
-# Put plugins on the grafana-plugins claim; see deployment.volumes.plugins.
-pluginsClaim: false
-
 # Starter alert rules, off by default. When on, objects.alerts renders the grafana-alerts ConfigMap,
 # which Grafana provisions from /etc/grafana/provisioning/alerting:
 #   - errorRatio: the share of server spans that end in an error, per service_name matching serviceName
@@ -97,20 +94,18 @@ configMaps:
     data:
       grafana.ini: |
         [analytics]
-        check_for_updates = true
+        ; Nothing reaches out to grafana.com: the plugins are in the image, which also turns off their
+        ; downloads and update checks (images/grafana/Dockerfile).
+        check_for_updates = false
+        reporting_enabled = false
+        [news]
+        news_feed_enabled = false
         [log]
         mode = console
         [paths]
         data = /var/lib/grafana/
         logs = /var/log/grafana
-        plugins = /var/lib/grafana/plugins
         provisioning = /etc/grafana/provisioning
-        [plugins]
-        ; Only the Drilldown apps, pinned. Grafana adds its default preinstall list
-        ; to these; everything on it that isn't bundled in the image is disabled.
-        preinstall = grafana-metricsdrilldown-app@2.5.1,grafana-lokiexplore-app@2.6.0,grafana-exploretraces-app@2.2.1,grafana-clickhouse-datasource@4.23.4
-        preinstall_auto_update = false
-        disable_plugins = grafana-pyroscope-app,grafana-advisor-app
         [unified_storage]
         index_path = /var/lib/grafana-search/bleve
         {{- if (include "common.values" $ | fromYaml).vault.enabled }}
@@ -328,15 +323,16 @@ deployment:
   containers:
     grafana:
       image:
-        repository: docker.io/grafana/grafana
-        tag: 13.2.2-distroless
+        # images/grafana/Dockerfile: the distroless Grafana with the Drilldown apps and the ClickHouse datasource
+        # baked in. Built and scanned outside this repository.
+        repository: ghcr.io/benhastings/grafana
+        tag: 13.3.2
       ports:
         grafana:
           containerPort: 3000
       env:
         GF_PATHS_DATA: /var/lib/grafana/
         GF_PATHS_LOGS: /var/log/grafana
-        GF_PATHS_PLUGINS: /var/lib/grafana/plugins
         GF_PATHS_PROVISIONING: /etc/grafana/provisioning
         GF_UNIFIED_STORAGE_INDEX_PATH: /var/lib/grafana-search/bleve
         GOMEMLIMIT: 921MiB  # about 90% of the limit
@@ -409,8 +405,6 @@ deployment:
           mountPath: /var/lib/grafana/dashboards
         - name: storage
           mountPath: /var/lib/grafana
-        - name: plugins
-          mountPath: /var/lib/grafana/plugins
         - name: search
           mountPath: /var/lib/grafana-search
         - name: alerts
@@ -431,16 +425,6 @@ deployment:
       {{- end }}
     search:
       emptyDir: {}
-    # Its own volume so an environment can keep plugins without keeping the
-    # database: the grafana-plugins claim when pluginsClaim is set (the
-    # environment creates it under objects.plugins), otherwise an emptyDir.
-    plugins: |-
-      {{- if .Values.pluginsClaim }}
-      persistentVolumeClaim:
-        claimName: {{ include "common.fullname" . }}-plugins
-      {{- else }}
-      emptyDir: {}
-      {{- end }}
     config:
       configMap:
         name: '{{ include "common.fullname" . }}-config'
@@ -463,7 +447,7 @@ deployment:
 
 # With global.networkPolicy.enabled: users reach Grafana through the exposure namespaces (the ingress
 # gateway or controller; kubectl port-forward isn't subject to NetworkPolicy), and Grafana reaches Cerberus,
-# Alertmanager, ClickHouse's native port for the rollups datasource and, on 443, the OAuth provider and grafana.com for its pinned plugins, both outside the cluster.
+# Alertmanager, ClickHouse's native port for the rollups datasource and, on 443, the OAuth provider outside the cluster.
 networkPolicy:
   ingress: |-
     {{- with dig "global" "networkPolicy" "exposureNamespaces" list .Values.AsMap }}
