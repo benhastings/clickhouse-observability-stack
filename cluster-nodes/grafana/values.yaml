@@ -68,6 +68,12 @@ auth:
 # Put plugins on the grafana-plugins claim; see deployment.volumes.plugins.
 pluginsClaim: false
 
+# For a cluster that can't reach grafana.com: Grafana runs the plugins baked into its image instead of downloading
+# them at start, and checks for no updates, reports no usage and reads no news feed. Needs the image
+# images/grafana/Dockerfile builds, set under deployment.containers.grafana.image; the render fails on the
+# upstream image, which has no plugins. Not with pluginsClaim, which only caches downloads.
+offline: false
+
 # Starter alert rules, off by default. When on, objects.alerts renders the grafana-alerts ConfigMap,
 # which Grafana provisions from /etc/grafana/provisioning/alerting:
 #   - errorRatio: the share of server spans that end in an error, per service_name matching serviceName
@@ -96,20 +102,37 @@ configMaps:
   config:
     data:
       grafana.ini: |
+        {{- if .Values.offline }}
+        {{- if eq .Values.deployment.containers.grafana.image.repository "docker.io/grafana/grafana" }}{{ fail "offline needs the Grafana image with the plugins baked in (images/grafana/Dockerfile) under deployment.containers.grafana.image: docker.io/grafana/grafana has none" }}{{ end }}
+        {{- if .Values.pluginsClaim }}{{ fail "offline downloads no plugins, so pluginsClaim has nothing to keep: turn it off" }}{{ end }}
+        {{- end -}}
         [analytics]
+        {{- if .Values.offline }}
+        check_for_updates = false
+        check_for_plugin_updates = false
+        reporting_enabled = false
+        [news]
+        news_feed_enabled = false
+        {{- else }}
         check_for_updates = true
+        {{- end }}
         [log]
         mode = console
         [paths]
         data = /var/lib/grafana/
         logs = /var/log/grafana
-        plugins = /var/lib/grafana/plugins
+        plugins = {{ ternary "/opt/grafana/plugins" "/var/lib/grafana/plugins" .Values.offline }}
         provisioning = /etc/grafana/provisioning
         [plugins]
+        {{- if .Values.offline }}
+        ; The plugins are baked into the image at /opt/grafana/plugins; nothing is downloaded.
+        preinstall_disabled = true
+        {{- else }}
         ; Only the Drilldown apps, pinned. Grafana adds its default preinstall list
         ; to these; everything on it that isn't bundled in the image is disabled.
         preinstall = grafana-metricsdrilldown-app@2.5.1,grafana-lokiexplore-app@2.6.0,grafana-exploretraces-app@2.2.1,grafana-clickhouse-datasource@4.23.4
         preinstall_auto_update = false
+        {{- end }}
         disable_plugins = grafana-pyroscope-app,grafana-advisor-app
         [unified_storage]
         index_path = /var/lib/grafana-search/bleve
@@ -336,7 +359,7 @@ deployment:
       env:
         GF_PATHS_DATA: /var/lib/grafana/
         GF_PATHS_LOGS: /var/log/grafana
-        GF_PATHS_PLUGINS: /var/lib/grafana/plugins
+        GF_PATHS_PLUGINS: '{{ ternary "/opt/grafana/plugins" "/var/lib/grafana/plugins" .Values.offline }}'
         GF_PATHS_PROVISIONING: /etc/grafana/provisioning
         GF_UNIFIED_STORAGE_INDEX_PATH: /var/lib/grafana-search/bleve
         GOMEMLIMIT: 921MiB  # about 90% of the limit
@@ -463,7 +486,7 @@ deployment:
 
 # With global.networkPolicy.enabled: users reach Grafana through the exposure namespaces (the ingress
 # gateway or controller; kubectl port-forward isn't subject to NetworkPolicy), and Grafana reaches Cerberus,
-# Alertmanager, ClickHouse's native port for the rollups datasource and, on 443, the OAuth provider and grafana.com for its pinned plugins, both outside the cluster.
+# Alertmanager, ClickHouse's native port for the rollups datasource and, on 443, the OAuth provider and grafana.com for its pinned plugins (unless offline), both outside the cluster.
 networkPolicy:
   ingress: |-
     {{- with dig "global" "networkPolicy" "exposureNamespaces" list .Values.AsMap }}

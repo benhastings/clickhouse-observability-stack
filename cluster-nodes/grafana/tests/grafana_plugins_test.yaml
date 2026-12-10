@@ -56,3 +56,54 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].resources.limits.memory
           value: 1Gi
+
+  - it: runs the plugins baked into its image, downloading nothing, when offline
+    set:
+      offline: true
+      deployment.containers.grafana.image.repository: ghcr.io/benhastings/clickhouse-observability-stack/grafana
+    documentSelector:
+      path: metadata.name
+      value: grafana-config
+    asserts:
+      - matchRegex:
+          path: data["grafana.ini"]
+          pattern: "(?m)^plugins = /opt/grafana/plugins$"
+      - matchRegex:
+          path: data["grafana.ini"]
+          pattern: "(?m)^preinstall_disabled = true$"
+      - notMatchRegex:
+          path: data["grafana.ini"]
+          pattern: "(?m)^preinstall ="
+      - matchRegex:
+          path: data["grafana.ini"]
+          pattern: "(?m)^check_for_updates = false\\ncheck_for_plugin_updates = false\\nreporting_enabled = false\\n\\[news\\]\\nnews_feed_enabled = false$"
+
+  - it: points GF_PATHS_PLUGINS at the image's plugins when offline
+    set:
+      offline: true
+      deployment.containers.grafana.image.repository: ghcr.io/benhastings/clickhouse-observability-stack/grafana
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GF_PATHS_PLUGINS
+            value: /opt/grafana/plugins
+
+  - it: refuses offline on the upstream image, which has no plugins
+    set:
+      offline: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "offline needs the Grafana image with the plugins baked in"
+
+  - it: refuses offline with pluginsClaim, which has nothing to keep
+    set:
+      offline: true
+      pluginsClaim: true
+      deployment.containers.grafana.image.repository: ghcr.io/benhastings/clickhouse-observability-stack/grafana
+    asserts:
+      - failedTemplate:
+          errorPattern: "offline downloads no plugins"

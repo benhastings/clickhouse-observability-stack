@@ -376,6 +376,9 @@
     "pluginsClaim": {
       "type": "boolean"
     },
+    "offline": {
+      "type": "boolean"
+    },
     "persistence": {
       "type": "object",
       "additionalProperties": false,
