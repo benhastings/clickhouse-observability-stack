@@ -373,12 +373,6 @@
       "description": "any other manifest, such as a custom resource; templated, with name, namespace and labels filled in; skipped when the body renders empty",
       "x-doc-key": "<key>"
     },
-    "pluginsClaim": {
-      "type": "boolean"
-    },
-    "offline": {
-      "type": "boolean"
-    },
     "persistence": {
       "type": "object",
       "additionalProperties": false,

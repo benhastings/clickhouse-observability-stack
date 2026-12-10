@@ -126,22 +126,7 @@ applications:
           for: 1m
         clickhouseDisk:
           enabled: false
-      # Keeps the Drilldown plugins across restarts, so they download once.
-      pluginsClaim: true
-      objects:
-        plugins:
-          apiVersion: v1
-          kind: PersistentVolumeClaim
-          spec:
-            accessModes:
-              - ReadWriteOnce
-            resources:
-              requests:
-                storage: 1Gi
       deployment:
-        # The plugins claim is ReadWriteOnce: stop the old pod before starting the new.
-        strategy:
-          type: Recreate
         containers:
           grafana:
             env:

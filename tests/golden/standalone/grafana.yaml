@@ -11,7 +11,7 @@ metadata:
     app.kubernetes.io/part-of: clickhouse-observability-stack
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: grafana-0.1.0
-    app.kubernetes.io/version: "13.2.2"
+    app.kubernetes.io/version: "13.3.2"
     environment: standalone
 automountServiceAccountToken: false
 ---
@@ -27,7 +27,7 @@ metadata:
     app.kubernetes.io/part-of: clickhouse-observability-stack
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: grafana-0.1.0
-    app.kubernetes.io/version: "13.2.2"
+    app.kubernetes.io/version: "13.3.2"
     environment: standalone
 data:
   clickhouse.yaml: |-
@@ -132,20 +132,18 @@ data:
       url: 'http://cerberus:8080'
   grafana.ini: |-
     [analytics]
-    check_for_updates = true
+    ; Nothing reaches out to grafana.com: the plugins are in the image, which also turns off their
+    ; downloads and update checks (images/grafana/Dockerfile).
+    check_for_updates = false
+    reporting_enabled = false
+    [news]
+    news_feed_enabled = false
     [log]
     mode = console
     [paths]
     data = /var/lib/grafana/
     logs = /var/log/grafana
-    plugins = /var/lib/grafana/plugins
     provisioning = /etc/grafana/provisioning
-    [plugins]
-    ; Only the Drilldown apps, pinned. Grafana adds its default preinstall list
-    ; to these; everything on it that isn't bundled in the image is disabled.
-    preinstall = grafana-metricsdrilldown-app@2.5.1,grafana-lokiexplore-app@2.6.0,grafana-exploretraces-app@2.2.1,grafana-clickhouse-datasource@4.25.0
-    preinstall_auto_update = false
-    disable_plugins = grafana-pyroscope-app,grafana-advisor-app
     [unified_storage]
     index_path = /var/lib/grafana-search/bleve
     [auth]
@@ -163,7 +161,7 @@ metadata:
     app.kubernetes.io/part-of: clickhouse-observability-stack
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: grafana-0.1.0
-    app.kubernetes.io/version: "13.2.2"
+    app.kubernetes.io/version: "13.3.2"
     environment: standalone
 data:
   alert-hygiene.json: |
@@ -5697,7 +5695,7 @@ metadata:
     app.kubernetes.io/part-of: clickhouse-observability-stack
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: grafana-0.1.0
-    app.kubernetes.io/version: "13.2.2"
+    app.kubernetes.io/version: "13.3.2"
     environment: standalone
 spec:
   type: ClusterIP
@@ -5722,7 +5720,7 @@ metadata:
     app.kubernetes.io/part-of: clickhouse-observability-stack
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: grafana-0.1.0
-    app.kubernetes.io/version: "13.2.2"
+    app.kubernetes.io/version: "13.3.2"
     environment: standalone
 spec:
   replicas: 1
@@ -5738,7 +5736,7 @@ spec:
         app.kubernetes.io/name: grafana
         app.kubernetes.io/instance: grafana
       annotations:
-        checksum/config: 93041ce4a33ce4c7d0ca76aa7375e8b61307fb09ce2099f65e3b5a8a1f89cf03
+        checksum/config: 5cc62cbbf7056774d74d601af3eac405d7c14dde0b609300c8a9def538bff6de
     spec:
       serviceAccountName: grafana
       automountServiceAccountToken: false
@@ -5752,7 +5750,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: grafana
-          image: "docker.io/grafana/grafana:13.2.2-distroless"
+          image: "ghcr.io/benhastings/grafana:13.3.2"
           imagePullPolicy: IfNotPresent
           ports:
             - name: grafana
@@ -5768,8 +5766,6 @@ spec:
               value: "/var/lib/grafana/"
             - name: GF_PATHS_LOGS
               value: "/var/log/grafana"
-            - name: GF_PATHS_PLUGINS
-              value: "/var/lib/grafana/plugins"
             - name: GF_PATHS_PROVISIONING
               value: "/etc/grafana/provisioning"
             - name: GF_SECURITY_ADMIN_PASSWORD
@@ -5841,8 +5837,6 @@ spec:
               name: dashboards
             - mountPath: /var/lib/grafana
               name: storage
-            - mountPath: /var/lib/grafana/plugins
-              name: plugins
             - mountPath: /var/lib/grafana-search
               name: search
             - mountPath: /etc/grafana/provisioning/alerting
@@ -5866,8 +5860,6 @@ spec:
             name: 'grafana-dashboards'
         - name: oauth-ca
           emptyDir: {}
-        - name: plugins
-          emptyDir: {}
         - name: search
           emptyDir: {}
         - name: storage
@@ -5890,7 +5882,7 @@ metadata:
     app.kubernetes.io/part-of: clickhouse-observability-stack
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: grafana-0.1.0
-    app.kubernetes.io/version: "13.2.2"
+    app.kubernetes.io/version: "13.3.2"
     environment: standalone
 spec:
   host: grafana.observability.svc.cluster.local
@@ -5910,7 +5902,7 @@ metadata:
     app.kubernetes.io/part-of: clickhouse-observability-stack
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: grafana-0.1.0
-    app.kubernetes.io/version: "13.2.2"
+    app.kubernetes.io/version: "13.3.2"
     environment: standalone
 spec:
   hosts:

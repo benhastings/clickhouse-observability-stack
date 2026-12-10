@@ -11,7 +11,7 @@ metadata:
     app.kubernetes.io/part-of: clickhouse-observability-stack
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: grafana-0.1.0
-    app.kubernetes.io/version: "13.2.2"
+    app.kubernetes.io/version: "13.3.2"
     environment: tenant-vault
 spec:
   podSelector:
@@ -138,7 +138,7 @@ metadata:
     app.kubernetes.io/part-of: clickhouse-observability-stack
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: grafana-0.1.0
-    app.kubernetes.io/version: "13.2.2"
+    app.kubernetes.io/version: "13.3.2"
     environment: tenant-vault
 automountServiceAccountToken: false
 ---
@@ -154,7 +154,7 @@ metadata:
     app.kubernetes.io/part-of: clickhouse-observability-stack
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: grafana-0.1.0
-    app.kubernetes.io/version: "13.2.2"
+    app.kubernetes.io/version: "13.3.2"
     environment: tenant-vault
 data:
   clickhouse.yaml: |-
@@ -259,20 +259,18 @@ data:
       url: 'http://cerberus:8080'
   grafana.ini: |-
     [analytics]
-    check_for_updates = true
+    ; Nothing reaches out to grafana.com: the plugins are in the image, which also turns off their
+    ; downloads and update checks (images/grafana/Dockerfile).
+    check_for_updates = false
+    reporting_enabled = false
+    [news]
+    news_feed_enabled = false
     [log]
     mode = console
     [paths]
     data = /var/lib/grafana/
     logs = /var/log/grafana
-    plugins = /var/lib/grafana/plugins
     provisioning = /etc/grafana/provisioning
-    [plugins]
-    ; Only the Drilldown apps, pinned. Grafana adds its default preinstall list
-    ; to these; everything on it that isn't bundled in the image is disabled.
-    preinstall = grafana-metricsdrilldown-app@2.5.1,grafana-lokiexplore-app@2.6.0,grafana-exploretraces-app@2.2.1,grafana-clickhouse-datasource@4.25.0
-    preinstall_auto_update = false
-    disable_plugins = grafana-pyroscope-app,grafana-advisor-app
     [unified_storage]
     index_path = /var/lib/grafana-search/bleve
     ; The admin login from the Vault agent's files. Not GF_SECURITY_ADMIN_*__FILE: only the image's shell
@@ -295,7 +293,7 @@ metadata:
     app.kubernetes.io/part-of: clickhouse-observability-stack
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: grafana-0.1.0
-    app.kubernetes.io/version: "13.2.2"
+    app.kubernetes.io/version: "13.3.2"
     environment: tenant-vault
 data:
   alert-hygiene.json: |
@@ -5829,7 +5827,7 @@ metadata:
     app.kubernetes.io/part-of: clickhouse-observability-stack
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: grafana-0.1.0
-    app.kubernetes.io/version: "13.2.2"
+    app.kubernetes.io/version: "13.3.2"
     environment: tenant-vault
 spec:
   type: ClusterIP
@@ -5854,7 +5852,7 @@ metadata:
     app.kubernetes.io/part-of: clickhouse-observability-stack
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: grafana-0.1.0
-    app.kubernetes.io/version: "13.2.2"
+    app.kubernetes.io/version: "13.3.2"
     environment: tenant-vault
 spec:
   replicas: 1
@@ -5870,7 +5868,7 @@ spec:
         app.kubernetes.io/name: grafana
         app.kubernetes.io/instance: grafana
       annotations:
-        checksum/config: 63669ab79d25c80f573c408f53bd1626b49d82541ece5f6aef62206888ae38f4
+        checksum/config: 7e8b4375b6a439ad353d0faff04f42453bdffbe478cbdc9e6222d4d2cb08b656
         vault.hashicorp.com/agent-inject: "true"
         vault.hashicorp.com/agent-inject-secret-clickhouse-reader-password: secret/data/OBS_SECRET
         vault.hashicorp.com/agent-inject-secret-grafana-admin-admin-password: secret/data/OBS_SECRET
@@ -5906,7 +5904,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: grafana
-          image: "docker.io/grafana/grafana:13.2.2-distroless"
+          image: "ghcr.io/benhastings/grafana:13.3.2"
           imagePullPolicy: IfNotPresent
           ports:
             - name: grafana
@@ -5917,8 +5915,6 @@ spec:
               value: "/var/lib/grafana/"
             - name: GF_PATHS_LOGS
               value: "/var/log/grafana"
-            - name: GF_PATHS_PLUGINS
-              value: "/var/lib/grafana/plugins"
             - name: GF_PATHS_PROVISIONING
               value: "/etc/grafana/provisioning"
             - name: GF_UNIFIED_STORAGE_INDEX_PATH
@@ -5981,8 +5977,6 @@ spec:
               name: dashboards
             - mountPath: /var/lib/grafana
               name: storage
-            - mountPath: /var/lib/grafana/plugins
-              name: plugins
             - mountPath: /var/lib/grafana-search
               name: search
             - mountPath: /etc/grafana/provisioning/alerting
@@ -6003,8 +5997,6 @@ spec:
             name: 'grafana-dashboards'
         - name: oauth-ca
           emptyDir: {}
-        - name: plugins
-          emptyDir: {}
         - name: search
           emptyDir: {}
         - name: storage
@@ -6024,7 +6016,7 @@ metadata:
     app.kubernetes.io/part-of: clickhouse-observability-stack
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: grafana-0.1.0
-    app.kubernetes.io/version: "13.2.2"
+    app.kubernetes.io/version: "13.3.2"
     environment: tenant-vault
 spec:
   hosts:

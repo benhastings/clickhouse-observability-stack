@@ -41,7 +41,7 @@ flowchart LR
 | `clickhouse` | `clickhouse/clickhouse-server:26.9.27.3` | Single-node ClickHouse, tuned for low memory. |
 | `cerberus` | `ghcr.io/tsouza/cerberus:1.22.0` | [Cerberus](https://github.com/tsouza/cerberus): Prometheus, Loki and Tempo HTTP APIs over ClickHouse. It only reads: the `clickhouse` app's schema Job creates the tables. |
 | `otel-collector` | `otel/opentelemetry-collector-contrib:0.161.0` | Receives OTLP and Alertmanager's notifications, derives span metrics and service-graph metrics, scrapes node, pod and container CPU, memory, filesystem and network from the kubelet, reads cluster state (pod phase, restarts, replicas, node conditions, requests and limits) and Kubernetes events from the API server, scrapes its own telemetry, ClickHouse and Cerberus, adds Kubernetes attributes (namespace, pod, deployment, node) to every signal, and writes to ClickHouse. |
-| `grafana` | `grafana/grafana:13.2.2-distroless` | Three datasources that point at Cerberus, a read-only one for Alertmanager and a ClickHouse one for the 13-month rollups, the provisioned dashboards, and the Metrics, Logs and Traces Drilldown apps (pinned plugins; `local` keeps them on a 1 Gi volume, and `offline: true` runs them [baked into an image](#a-cluster-without-internet-access) instead). |
+| `grafana` | `ghcr.io/benhastings/grafana:13.3.2` | Three datasources that point at Cerberus, a read-only one for Alertmanager and a ClickHouse one for the 13-month rollups, the provisioned dashboards, and the Metrics, Logs and Traces Drilldown apps. The image is stock distroless Grafana with those plugins and the ClickHouse datasource [baked in](#a-cluster-without-internet-access). |
 | `alertmanager` | `quay.io/prometheus/alertmanager:v0.34.1` | [Alertmanager](https://github.com/prometheus/alertmanager): groups, silences and sends the alerts rule evaluators raise. One replica with no gossip cluster. It sends nothing until an environment adds a receiver. |
 | `garmr-sql-adapter` | `ghcr.io/benhastings/garmr:v0.3.0` | [garmr](https://github.com/benhastings/garmr)'s SQL adapter: serves the Prometheus query API to vmalert and answers each query by running it as ClickHouse SQL, read-only, as `otel_reader`. |
 | `garmr` | `ghcr.io/benhastings/garmr:v0.3.0` | [garmr](https://github.com/benhastings/garmr) serve: takes every Alertmanager notification and keeps one incident per alert group in ClickHouse's `garmr` database, with the failing service's new error logs, a failing trace and its baseline attached, and, with `slack.enabled`, one Slack thread each, with acknowledge, silence and resolve buttons. |
@@ -66,7 +66,7 @@ What the stack is for, what delivers each part, and where to see it. Where a par
 | Moving between metrics, logs and traces in Grafana | exemplars, the logs' `trace_id` link, trace to logs and to metrics, the service graph | [What you should see](#what-you-should-see) | [#177](https://github.com/benhastings/clickhouse-observability-stack/issues/177): the same links from the dashboards |
 | Default alerts on latency and availability | vmalert's anomaly rules over ClickHouse baselines, Grafana's starter rules, and the alerting pipeline watching itself | [Anomaly rules](#anomaly-rules-alert-on-a-change-from-normal) | [#165](https://github.com/benhastings/clickhouse-observability-stack/issues/165): SLOs with burn-rate alerts |
 | Default service dashboards | **Span metrics (RED)** with the request-rate baseline, **SLOs**, **Stack health**, **Kubernetes**, and **Alert hygiene** | Dashboards → Cerberus | [#164](https://github.com/benhastings/clickhouse-observability-stack/issues/164): latency heatmap, service graph, resources, cluster and stack health |
-| Grafana's Drilldown apps | Metrics, Logs and Traces Drilldown, preinstalled at pinned versions | Grafana → Drilldown | [#166](https://github.com/benhastings/clickhouse-observability-stack/issues/166): proven against Cerberus |
+| Grafana's Drilldown apps | Metrics, Logs and Traces Drilldown, baked into the Grafana image at pinned versions | Grafana → Drilldown | [#166](https://github.com/benhastings/clickhouse-observability-stack/issues/166): proven against Cerberus |
 | A path for ML and AI over traces and logs | the baselines show the pattern: ClickHouse computes, writes series back, everything reads them | [Anomaly baselines](#anomaly-baselines-computed-by-clickhouse-read-as-series) | [#167](https://github.com/benhastings/clickhouse-observability-stack/issues/167): an analyst user, feature tables, docs |
 
 ## Quick start (local kind cluster)
@@ -706,45 +706,20 @@ so it crosses the wire before the connection fails.
 
 ### A cluster without internet access
 
-Of the running stack, only Grafana reaches the internet: by default it downloads its plugins, the Drilldown apps
-and the ClickHouse datasource, from grafana.com each time it starts, and checks grafana.com for updates. Where it
-can't, build an image with the plugins in it and run Grafana `offline`.
+Nothing in the running stack reaches the internet. Grafana runs `ghcr.io/benhastings/grafana`, built from
+`images/grafana/Dockerfile`: the distroless Grafana image with the Drilldown apps and the ClickHouse datasource
+unzipped into `/opt/grafana/plugins`, plugin downloads and plugin update checks off. The chart's `grafana.ini` turns
+off the rest (update checks, usage reporting, the news feed). With `global.networkPolicy.enabled`, Grafana's only
+egress on 443 is the OAuth provider.
 
-`images/grafana/Dockerfile` downloads each plugin's zip from grafana.com, unzips it, and copies it into the
-distroless Grafana image at `/opt/grafana/plugins`. It reads nothing from this repository, so build it wherever
-you can reach Docker Hub and grafana.com and push it to a registry your cluster can reach:
+The Dockerfile reads nothing else from this repository, so the image is built and scanned in a separate image
+repository and published there. The versions are build arguments (`GRAFANA_VERSION`, `CLICKHOUSE_VERSION`,
+`METRICS_DRILLDOWN_VERSION`, `LOGS_DRILLDOWN_VERSION`, `TRACES_DRILLDOWN_VERSION`). Build it for every platform the
+nodes run, since the ClickHouse datasource's backend is a binary per platform. A site mirrors it like every other
+image, with `global.imageRegistry`.
 
-```bash
-docker build -t registry.example/observability/grafana:13.2.2 images/grafana
-docker push registry.example/observability/grafana:13.2.2
-```
-
-The versions are build arguments (`GRAFANA_VERSION`, `CLICKHOUSE_VERSION`, `METRICS_DRILLDOWN_VERSION`,
-`LOGS_DRILLDOWN_VERSION`, `TRACES_DRILLDOWN_VERSION`), defaulting to the ones the chart runs. For arm64 nodes, build
-with `--platform linux/arm64`: the ClickHouse datasource's backend is a binary per platform. Grafana checks every
-plugin's signature when it loads it. Then point the environment at the image:
-
-```yaml
-applications:
-  grafana:
-    values:
-      offline: true
-      deployment:
-        containers:
-          grafana:
-            image:
-              repository: registry.example/observability/grafana
-              tag: 13.2.2
-```
-
-`offline` points Grafana at the plugins in its image, installs nothing, and turns off the update checks, usage
-reporting and news feed, so Grafana opens no connection to the internet; with `global.networkPolicy.enabled` its
-only egress on 443 is then the OAuth provider. The render fails on `offline` with the upstream image, which has no
-plugins, or with `pluginsClaim`, which only caches downloads.
-
-Grafana is the first part of an isolated install, not all of it. Argo CD still pulls this repository
-(`repoURL`) and the bootstrap pulls its chart from `argoproj.github.io`; on a cluster without GitHub, mirror both
-and point `values-<env>.yaml` and `app-of-apps-<env>.yaml` at the mirror.
+Argo CD still pulls this repository (`repoURL`) and the bootstrap pulls its chart from `argoproj.github.io`; on a
+cluster without GitHub, mirror both and point `values-<env>.yaml` and `app-of-apps-<env>.yaml` at the mirror.
 
 ## Design decisions
 
@@ -1293,7 +1268,7 @@ collector 74 and ClickHouse 40, each counting its job's `up` and `scrape_*` seri
 ### Drilldown apps: stock Grafana, current versions
 
 Cerberus's own Grafana image runs Grafana 12.2 with Metrics Drilldown 2.5.1 patched (it waits for a group-by
-selection before building a label-value query), Traces 2.1.0 and Logs 2.5.0. The stack runs stock Grafana 13.2.2
+selection before building a label-value query), Traces 2.1.0 and Logs 2.5.0. The stack runs stock Grafana 13.3.2
 with unpatched Metrics 2.5.1, Logs 2.6.0 and Traces 2.2.1 instead: no unsigned plugin, and a newer Grafana. The
 e2e test makes the calls each app makes on first load, and Metrics Drilldown's group-by was checked by hand in a
 browser, so the patch isn't needed for what the stack serves ([#185](https://github.com/benhastings/clickhouse-observability-stack/issues/185)).
@@ -1663,7 +1638,7 @@ tests/
 scripts/                       kind-up / dev / port-forward / kind-down, render, and the check scripts
 git/hooks/                     pre-commit hook that runs `make check/lint`
 kind-config.yaml               Local cluster definition
-images/grafana/Dockerfile      Grafana with its plugins baked in, for offline: true
+images/grafana/Dockerfile      Grafana with its plugins baked in; built and published by the image repository
 Makefile                       setup, generate, checks, tests and local-cluster targets (`make help`)
 AGENTS.md                      conventions for contributors and coding agents
 ```
@@ -1856,7 +1831,7 @@ node's own `values.yaml` (the nodes are environment-neutral; no `values-<env>.ya
 | Cerberus, the collector image and the schema | `cluster-nodes/cerberus/values.yaml` (`tag`, today `1.22.0`), `cluster-nodes/otel-collector/values.yaml` (`tag`, today `0.161.0`), each `Chart.yaml` `appVersion`, and `cluster-nodes/clickhouse/files/schema.sql.tpl` | The schema file is what Cerberus queries and the collector inserts into. A bump to either can break inserts or queries without any manifest changing. For a Cerberus bump, diff `docker run --rm -e CERBERUS_CH_DATABASE=otel -e CERBERUS_CH_OPTIMIZATIONS=auto -e CERBERUS_AUTO_CREATE_SCHEMA=true ghcr.io/tsouza/cerberus:<tag> migrate schema` against the schema file and carry the differences over, with an `ALTER` for existing tables; `make test/e2e` fails until they match. |
 | The operator image, its CRDs and its config files | `cluster-nodes/clickhouse-operator/values.yaml` (`tag`, today `0.27.4`), `cluster-nodes/clickhouse-operator/crds/` and `cluster-nodes/clickhouse-operator/files/` (`chi-config.d`, `chi-users.d`, `chk-keeper_config.d`) | The CRDs and config files are copied verbatim from one operator release. Replace them from the release you bump to, and read its notes first: the CRD surface changes between minor versions (0.27.4 removed `user/k8s_secret_password`). Argo CD applies the new CRDs on sync; a Helm install does not, so apply them by hand there (see [Helm](#helm) under Install). |
 | The demo load image and `appVersion` | `cluster-nodes/demo-load/values.yaml` (`tag`, today `v0.2.0`) and `cluster-nodes/demo-load/Chart.yaml` | The Grafana log and trace links depend on the `trace_id` log attribute the load generator emits. |
-| Grafana, its plugins and the offline image | `cluster-nodes/grafana/values.yaml` (`tag`, today `13.2.2-distroless`, and `preinstall` in `grafana.ini`) and the `ARG` defaults in `images/grafana/Dockerfile` | Each plugin's `grafanaDependency` on grafana.com has to accept the Grafana version, and the image should run what the chart preinstalls. An `offline` environment rebuilds the image and moves to its tag. |
+| Grafana and its plugins | the `ARG` defaults in `images/grafana/Dockerfile`, then `cluster-nodes/grafana/values.yaml` (`tag`, today `13.3.2`) and `Chart.yaml` once the image repository has published the new tag | Each plugin's `grafanaDependency` on grafana.com has to accept the Grafana version. |
 
 For every bump, also update the Components table above, then run `make generate` to re-render `tests/golden`
 and commit the result with the change.
@@ -1926,7 +1901,7 @@ Before the first sync of a new cluster, `make cluster/preflight ENV=<env>` check
 - **Installation `Aborted` with `RemovedSecretRefSyntax`:** operator 0.27.4 removed `user/k8s_secret_password`. Use `user/password: {valueFrom: {secretKeyRef: ...}}` instead, as this repo does.
 - **Grafana restarts when you open a Drilldown app (`OOMKilled`):** the apps send their queries through Grafana's server, and Metrics Drilldown sends one per metric at once. Grafana peaked near 700 Mi in testing; its limit is 1 Gi. If you add many more metrics or dashboards, check `kubectl -n observability get pod -l app.kubernetes.io/name=grafana -o jsonpath='{.items[0].status.containerStatuses[0].lastState}'` and raise it.
 - **A Drilldown app shows an error or no data:** `make test/e2e` makes the calls each app makes on first load through Grafana's datasource proxy (Loki `index/volume`, `patterns`, `detected_fields`, `detected_labels`; Tempo `/api/metrics/query_range` and `/api/v2/search/tags`; Prometheus label names), so the failing step names the endpoint Cerberus doesn't answer.
-- **Grafana is slow to become Ready, or Drilldown pages are empty:** Grafana installs the three Drilldown apps from grafana.com, in the background, when it starts; other default plugins are switched off in `grafana.ini` (`disable_plugins`). If grafana.com is unreachable, Grafana still starts, without Drilldown; check `kubectl -n observability logs deploy/grafana | grep -i plugin`. In `local` only (`values-local.yaml`), the plugins are kept on a `grafana-plugins` volume so they download once, Grafana's database lives in memory so its startup migrations don't crawl on a laptop disk, and a startup probe allows a slow start up to 10 minutes. Other environments keep plugins and the database in emptyDirs, so each restart downloads the plugins again. An environment that can't reach grafana.com runs Grafana [`offline`](#a-cluster-without-internet-access), with the plugins in its image.
+- **Grafana is slow to become Ready, or Drilldown pages are empty:** Grafana's first start runs its database migrations; a startup probe allows up to 10 minutes, and in `local` the database lives in memory so they don't crawl on a laptop disk. The plugins come with the image and are never downloaded, so empty Drilldown pages mean the image is wrong: `kubectl -n observability logs deploy/grafana | grep -i plugin` names a plugin that failed to load, for example a signature error or a backend built for another platform.
 - **Cerberus stays `0/1 Ready`, or the `clickhouse` app stays Progressing:** Cerberus reports not-ready until the tables exist, and the schema Job creates them. Check `kubectl -n observability logs job -l app.kubernetes.io/name=clickhouse-schema` and `kubectl -n observability logs deploy/cerberus`.
 - **The collector logs `ACCESS_DENIED` or `Not enough privileges`:** it inserts as `otel_writer`, which has only `INSERT` on `otel.*`. A table outside `otel`, or an exporter setting that reads before writing, needs a grant in `cluster-nodes/clickhouse/files/server.yaml.tpl`.
 - **An external ClickHouse refuses the stack (`paas`, or `global.clickhouse.external`):** these are service-contract questions for the service owner, not cluster administration. See [the ClickHouse service contract](#the-clickhouse-service-contract).
@@ -2052,7 +2027,7 @@ on the target cluster after the first sync, in this order:
 
 - **Network policies:** `global.networkPolicy.enabled: true` gives every app a policy that allows only its
   own traffic. Grafana is reachable from `global.networkPolicy.exposureNamespaces` (the ingress gateway or
-  controller), queries only Cerberus and Alertmanager, and reaches out on 443 for the OAuth provider and, unless `offline`, its plugins. Cerberus
+  controller), queries only Cerberus and Alertmanager, and reaches out on 443 for the OAuth provider. Cerberus
   answers Grafana, and the collector's scrape. The collector accepts OTLP from any namespace and reaches ClickHouse (and its metrics port, 9363), Cerberus and Alertmanager for their metrics, the kubelets, and the API server (443 and 6443) for `k8sattributes` and `k8s_cluster`.
   vmalert reaches only garmr sql-adapter and Alertmanager; the adapter answers only vmalert and reaches only
   ClickHouse. Alertmanager accepts Grafana, vmalert and garmr, and reaches the collector's history endpoint and garmr.

@@ -234,9 +234,7 @@ The node couldn't download the container image. `kubectl describe pod <pod>` sho
 - `toomanyrequests` or `rate limit`: the registry is throttling anonymous pulls. Wait, or use a mirror.
 - `i/o timeout`, `connection refused` or `x509`: the nodes can't reach the registry, often because of a
   proxy or firewall. Set `global.imageRegistry: registry.example/mirror` in your environment file to pull
-  everything through a mirror your nodes can reach (see `helm-templates/common/README.md`). If they can't reach
-  grafana.com either, run Grafana `offline` from the image with its plugins baked in (README:
-  [A cluster without internet access](../README.md#a-cluster-without-internet-access)).
+  everything through a mirror your nodes can reach (see `helm-templates/common/README.md`).
 
 ### A pod is in `CrashLoopBackOff`, or `RESTARTS` keeps going up
 
