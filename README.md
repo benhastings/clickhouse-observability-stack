@@ -707,16 +707,17 @@ so it crosses the wire before the connection fails.
 ### A cluster without internet access
 
 Nothing in the running stack reaches the internet. Grafana runs `ghcr.io/benhastings/grafana`, built from
-`images/grafana/Dockerfile`: the distroless Grafana image with the Drilldown apps and the ClickHouse datasource
-unzipped into `/opt/grafana/plugins`, plugin downloads and plugin update checks off. The chart's `grafana.ini` turns
+`images/grafana/`: `fetch-plugins.sh` downloads the Drilldown apps and the ClickHouse datasource for linux/amd64 from
+grafana.com and unzips them into `plugins/`, and the Dockerfile copies that into the distroless Grafana image at
+`/opt/grafana/plugins`, with plugin downloads and plugin update checks off. The chart's `grafana.ini` turns
 off the rest (update checks, usage reporting, the news feed). With `global.networkPolicy.enabled`, Grafana's only
 egress on 443 is the OAuth provider.
 
-The Dockerfile reads nothing else from this repository, so the image is built and scanned in a separate image
-repository and published there. The versions are build arguments (`GRAFANA_VERSION`, `CLICKHOUSE_VERSION`,
-`METRICS_DRILLDOWN_VERSION`, `LOGS_DRILLDOWN_VERSION`, `TRACES_DRILLDOWN_VERSION`). Build it for every platform the
-nodes run, since the ClickHouse datasource's backend is a binary per platform. A site mirrors it like every other
-image, with `global.imageRegistry`.
+The directory reads nothing else from this repository, so the image is built and scanned in a separate image
+repository and published there: `./fetch-plugins.sh && podman build -t grafana:13.3.2 .`. The build only copies, so
+it runs nothing and needs no extra privileges under rootless Podman. The plugin versions are pinned in
+`fetch-plugins.sh` and Grafana's in the Dockerfile's `GRAFANA_VERSION`. A site mirrors the image like every other,
+with `global.imageRegistry`.
 
 Argo CD still pulls this repository (`repoURL`) and the bootstrap pulls its chart from `argoproj.github.io`; on a
 cluster without GitHub, mirror both and point `values-<env>.yaml` and `app-of-apps-<env>.yaml` at the mirror.
@@ -1638,7 +1639,7 @@ tests/
 scripts/                       kind-up / dev / port-forward / kind-down, render, and the check scripts
 git/hooks/                     pre-commit hook that runs `make check/lint`
 kind-config.yaml               Local cluster definition
-images/grafana/Dockerfile      Grafana with its plugins baked in; built and published by the image repository
+images/grafana/               Grafana with its plugins baked in: fetch-plugins.sh, then the Dockerfile; built by the image repository
 Makefile                       setup, generate, checks, tests and local-cluster targets (`make help`)
 AGENTS.md                      conventions for contributors and coding agents
 ```
@@ -1831,7 +1832,7 @@ node's own `values.yaml` (the nodes are environment-neutral; no `values-<env>.ya
 | Cerberus, the collector image and the schema | `cluster-nodes/cerberus/values.yaml` (`tag`, today `1.22.0`), `cluster-nodes/otel-collector/values.yaml` (`tag`, today `0.161.0`), each `Chart.yaml` `appVersion`, and `cluster-nodes/clickhouse/files/schema.sql.tpl` | The schema file is what Cerberus queries and the collector inserts into. A bump to either can break inserts or queries without any manifest changing. For a Cerberus bump, diff `docker run --rm -e CERBERUS_CH_DATABASE=otel -e CERBERUS_CH_OPTIMIZATIONS=auto -e CERBERUS_AUTO_CREATE_SCHEMA=true ghcr.io/tsouza/cerberus:<tag> migrate schema` against the schema file and carry the differences over, with an `ALTER` for existing tables; `make test/e2e` fails until they match. |
 | The operator image, its CRDs and its config files | `cluster-nodes/clickhouse-operator/values.yaml` (`tag`, today `0.27.4`), `cluster-nodes/clickhouse-operator/crds/` and `cluster-nodes/clickhouse-operator/files/` (`chi-config.d`, `chi-users.d`, `chk-keeper_config.d`) | The CRDs and config files are copied verbatim from one operator release. Replace them from the release you bump to, and read its notes first: the CRD surface changes between minor versions (0.27.4 removed `user/k8s_secret_password`). Argo CD applies the new CRDs on sync; a Helm install does not, so apply them by hand there (see [Helm](#helm) under Install). |
 | The demo load image and `appVersion` | `cluster-nodes/demo-load/values.yaml` (`tag`, today `v0.2.0`) and `cluster-nodes/demo-load/Chart.yaml` | The Grafana log and trace links depend on the `trace_id` log attribute the load generator emits. |
-| Grafana and its plugins | the `ARG` defaults in `images/grafana/Dockerfile`, then `cluster-nodes/grafana/values.yaml` (`tag`, today `13.3.2`) and `Chart.yaml` once the image repository has published the new tag | Each plugin's `grafanaDependency` on grafana.com has to accept the Grafana version. |
+| Grafana and its plugins | `GRAFANA_VERSION` in `images/grafana/Dockerfile` and the plugins in `images/grafana/fetch-plugins.sh`, then `cluster-nodes/grafana/values.yaml` (`tag`, today `13.3.2`) and `Chart.yaml` once the image repository has published the new tag | Each plugin's `grafanaDependency` on grafana.com has to accept the Grafana version. |
 
 For every bump, also update the Components table above, then run `make generate` to re-render `tests/golden`
 and commit the result with the change.
