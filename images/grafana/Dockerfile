@@ -3,12 +3,14 @@
 #   docker build -t registry.example/observability/grafana:13.2.2 images/grafana
 # The plugin versions match the preinstall list in cluster-nodes/grafana/values.yaml. Grafana checks each
 # plugin's signature (its MANIFEST.txt) when it loads it.
+# The Drilldown apps are on Grafana's default preinstall list, but that list is downloaded from grafana.com at
+# start: the stock image has none of them, so they are baked in here too.
 ARG GRAFANA_VERSION=13.2.2
 
 FROM docker.io/library/busybox:1.37 AS plugins
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
-ARG CLICKHOUSE_VERSION=4.23.4
+ARG CLICKHOUSE_VERSION=4.25.0
 ARG METRICS_DRILLDOWN_VERSION=2.5.1
 ARG LOGS_DRILLDOWN_VERSION=2.6.0
 ARG TRACES_DRILLDOWN_VERSION=2.2.1

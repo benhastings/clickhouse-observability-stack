@@ -143,7 +143,7 @@ data:
     [plugins]
     ; Only the Drilldown apps, pinned. Grafana adds its default preinstall list
     ; to these; everything on it that isn't bundled in the image is disabled.
-    preinstall = grafana-metricsdrilldown-app@2.5.1,grafana-lokiexplore-app@2.6.0,grafana-exploretraces-app@2.2.1,grafana-clickhouse-datasource@4.23.4
+    preinstall = grafana-metricsdrilldown-app@2.5.1,grafana-lokiexplore-app@2.6.0,grafana-exploretraces-app@2.2.1,grafana-clickhouse-datasource@4.25.0
     preinstall_auto_update = false
     disable_plugins = grafana-pyroscope-app,grafana-advisor-app
     [unified_storage]
@@ -5738,7 +5738,7 @@ spec:
         app.kubernetes.io/name: grafana
         app.kubernetes.io/instance: grafana
       annotations:
-        checksum/config: 1e9bf3b7fd708d6b4a347f4640b882ace50bc9cd0aeefca2b9ce09de4c647b7b
+        checksum/config: 1dd06a788e78d9150224ac2d31bfdda089cb02c07063c4f673a61112176100a0
     spec:
       serviceAccountName: grafana
       automountServiceAccountToken: false

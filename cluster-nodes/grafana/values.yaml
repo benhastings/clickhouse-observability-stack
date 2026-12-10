@@ -130,7 +130,7 @@ configMaps:
         {{- else }}
         ; Only the Drilldown apps, pinned. Grafana adds its default preinstall list
         ; to these; everything on it that isn't bundled in the image is disabled.
-        preinstall = grafana-metricsdrilldown-app@2.5.1,grafana-lokiexplore-app@2.6.0,grafana-exploretraces-app@2.2.1,grafana-clickhouse-datasource@4.23.4
+        preinstall = grafana-metricsdrilldown-app@2.5.1,grafana-lokiexplore-app@2.6.0,grafana-exploretraces-app@2.2.1,grafana-clickhouse-datasource@4.25.0
         preinstall_auto_update = false
         {{- end }}
         disable_plugins = grafana-pyroscope-app,grafana-advisor-app
