@@ -3,7 +3,7 @@
 Generated; do not edit or push to this branch by hand. The `render-dev` workflow rewrites it from
 `main` on every push, as one commit per render.
 
-- Source: https://github.com/benhastings/clickhouse-observability-stack/commit/8c94ef3259bc0466bb224f30744f5ae9b090c7f7
+- Source: https://github.com/benhastings/clickhouse-observability-stack/commit/1bcf9ac45bb43d3b6778a3be8a77c224c0a92ad5
 - Environment: `cluster-configs/overrides/values-dev.yaml`
 - Layout: `<namespace>/<kind>-<name>.yaml`, CRDs included, no Argo CD Applications
 
